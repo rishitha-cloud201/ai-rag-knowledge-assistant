@@ -1,3 +1,5 @@
+from functools import lru_cache
+
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
 from app.config import get_settings
@@ -17,9 +19,18 @@ router = APIRouter()
 
 settings = get_settings()
 document_service = DocumentService()
-embedding_service = EmbeddingService()
-retrieval_service = RetrievalService()
-generation_service = GenerationService()
+@lru_cache(maxsize=1)
+def get_embedding_service():
+    return EmbeddingService()
+
+@lru_cache(maxsize=1)
+def get_retrieval_service():
+    return RetrievalService(get_embedding_service())
+
+@lru_cache(maxsize=1)
+def get_generation_service():
+    return GenerationService()
+
 
 
 @router.get(
@@ -48,7 +59,7 @@ async def upload_document(
 
         chunks = document_service.create_chunks(text)
 
-        chunk_count = embedding_service.add_document(
+        chunk_count = get_embedding_service().add_document(
             document_id=document_id,
             filename=filename,
             chunks=chunks,
@@ -82,10 +93,10 @@ def ask_question(
     request: QuestionRequest,
 ) -> QuestionResponse:
     try:
-        sources = retrieval_service.retrieve(request.question)
+        sources = get_retrieval_service().retrieve(request.question)
 
         answer, generation_mode = (
-            generation_service.generate_answer(
+            get_generation_service().generate_answer(
                 question=request.question,
                 sources=sources,
             )

@@ -5,16 +5,19 @@ from app.services.embedding_service import EmbeddingService
 
 
 class RetrievalService:
-    def __init__(self) -> None:
+    def __init__(self, embedding_service=None) -> None:
         self.settings = get_settings()
-        self.embedding_service = EmbeddingService()
+        self.embedding_service = embedding_service if embedding_service is not None else EmbeddingService()
 
     def retrieve(self, question: str) -> list[dict[str, Any]]:
+        count = self.embedding_service.collection.count()
+        if count == 0:
+            return []
         query_embedding = self.embedding_service.embed_query(question)
 
         results = self.embedding_service.collection.query(
             query_embeddings=[query_embedding],
-            n_results=self.settings.top_k_results,
+            n_results=min(count, self.settings.top_k_results),
             include=["documents", "metadatas", "distances"],
         )
 
